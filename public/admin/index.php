@@ -1,23 +1,23 @@
 <?php
 require __DIR__ . '/_init.php';
 
-$one = fn(string $sql) => (int)$pdo->query($sql)->fetchColumn();
-
+// Widok v_dashboard_stats zwraca wszystkie liczniki w jednym zapytaniu.
+$row = $pdo->query('SELECT * FROM ' . db_view('v_dashboard_stats') . ' v')->fetch();
 $stats = [
-    'Klienci'              => $one("SELECT COUNT(*) FROM users WHERE role = 'client'"),
-    'Aktywni pracownicy'   => $one('SELECT COUNT(*) FROM employees WHERE active = 1'),
-    'Aktywne usługi'       => $one('SELECT COUNT(*) FROM services WHERE active = 1'),
-    'Wszystkie rezerwacje' => $one('SELECT COUNT(*) FROM reservations'),
-    'Rezerwacje na dziś'   => $one('SELECT COUNT(*) FROM reservations WHERE reservation_date = CURDATE()'),
+    'Klienci'              => (int)$row['clients'],
+    'Aktywni pracownicy'   => (int)$row['employees'],
+    'Aktywne usługi'       => (int)$row['services'],
+    'Wszystkie rezerwacje' => (int)$row['reservations'],
+    'Rezerwacje na dziś'   => (int)$row['reservations_today'],
 ];
 
-
+// Rezerwacje wg statusu
 $byStatus = array_fill_keys(array_keys(RESERVATION_STATUSES), 0);
 foreach ($pdo->query('SELECT status, COUNT(*) AS c FROM reservations GROUP BY status') as $row) {
     $byStatus[$row['status']] = (int)$row['c'];
 }
 
-
+// Dzisiejsze wizyty
 $today = $pdo->query(
     "SELECT r.id, r.start_time, r.end_time, r.status, s.name AS service_name,
             CONCAT(c.name, ' ', c.surname) AS client_name,
