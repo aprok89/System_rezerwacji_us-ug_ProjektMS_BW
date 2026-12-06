@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/_init.php';
+require_once __DIR__ . '/../includes/booking.php';
 
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 
@@ -20,49 +21,49 @@ if (!$res) {
     redirect('reservations.php');
 }
 
-
+// ---- zmiana statusu / anulowanie (POST) ----
 if (is_post()) {
     csrf_verify();
     $newStatus = $_POST['status'] ?? '';
     $oldStatus = $res['status'];
 
-    if (!isset(RESERVATION_STATUSES[$newStatus])) {                
+    if (!isset(RESERVATION_STATUSES[$newStatus])) {                 // biała lista statusów
         flash('Nieprawidłowy status.', 'error');
     } elseif ($newStatus === $oldStatus) {
         flash('Rezerwacja ma już ten status.', 'error');
     } else {
-
+        // Przywrócenie anulowanej rezerwacji nie może utworzyć kolizji terminów.
         $conflict = 0;
         if ($oldStatus === 'anulowana') {
-            $c = $pdo->prepare(
-                "SELECT COUNT(*) FROM reservations
-                 WHERE employee_id = ? AND reservation_date = ? AND status <> 'anulowana' AND id <> ?
-                   AND ? < end_time AND ? > start_time");
-            $c->execute([$res['employee_id'], $res['reservation_date'], $id, $res['start_time'], $res['end_time']]);
-            $conflict = (int)$c->fetchColumn();
+            $conflict = booking_has_conflict($pdo, (int)$res['employee_id'], $res['reservation_date'],
+                                             time_to_min($res['start_time']), time_to_min($res['end_time'])) ? 1 : 0;
         }
 
         if ($conflict > 0) {
             flash('Nie można przywrócić rezerwacji - termin koliduje z inną aktywną rezerwacją tego pracownika.', 'error');
         } else {
             try {
-                $pdo->beginTransaction();
-                $pdo->prepare('UPDATE reservations SET status = ? WHERE id = ?')->execute([$newStatus, $id]);
-                $pdo->prepare('INSERT INTO reservation_status_history (reservation_id, old_status, new_status, changed_by) VALUES (?,?,?,?)')
-                    ->execute([$id, $oldStatus, $newStatus, $admin['id']]);
-                $pdo->commit();
-                log_admin("Zmiana statusu rezerwacji #$id: $oldStatus → $newStatus", 'reservations', $id);
-                flash('Status rezerwacji został zmieniony na: ' . RESERVATION_STATUSES[$newStatus] . '.');
+                // procedura sp_change_reservation_status / sp_cancel_reservation (jeśli jest w bazie) albo ta sama logika w PHP
+                if (reservation_change_status($pdo, $id, $oldStatus, $newStatus, (int)$admin['id'])) {
+                    log_admin("Zmiana statusu rezerwacji #$id: $oldStatus → $newStatus", 'reservations', $id);
+                    flash('Status rezerwacji został zmieniony na: ' . RESERVATION_STATUSES[$newStatus] . '.');
+                } else {
+                    flash('Status tej rezerwacji zdążył się już zmienić. Odśwież stronę.', 'error');
+                }
             } catch (PDOException $ex) {
-                if ($pdo->inTransaction()) $pdo->rollBack();
-                error_log($ex->getMessage());
-                flash('Nie udało się zmienić statusu.', 'error');
+                if ($ex->getCode() === '45000') {   // komunikat z wyzwalacza (np. grafik pracownika się zmienił)
+                    flash((string)($ex->errorInfo[2] ?? 'Nie można zmienić statusu.'), 'error');
+                } else {
+                    error_log($ex->getMessage());
+                    flash('Nie udało się zmienić statusu.', 'error');
+                }
             }
         }
     }
     redirect('reservation_view.php?id=' . $id);
 }
 
+// ---- historia statusów ----
 $st = $pdo->prepare(
     "SELECT h.old_status, h.new_status, h.changed_at, CONCAT(u.name, ' ', u.surname) AS who
      FROM reservation_status_history h LEFT JOIN users u ON u.id = h.changed_by
@@ -121,7 +122,7 @@ require __DIR__ . '/_header.php';
             <td><?= e($h['changed_at']) ?></td>
             <td><?= $h['old_status'] !== null ? status_badge($h['old_status']) : '<span class="muted">-</span>' ?></td>
             <td><?= status_badge($h['new_status']) ?></td>
-            <td><?= e($h['who'] ?? 'nieznany') ?></td>
+            <td><?= e($h['who'] ?? 'system') ?></td>
         </tr>
     <?php endforeach; ?>
     </tbody>
