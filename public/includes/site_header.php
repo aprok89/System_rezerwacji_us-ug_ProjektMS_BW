@@ -1,4 +1,6 @@
 <?php
+// Wspólny nagłówek stron publicznych i klienta. Wymaga: $pageTitle, opcjonalnie $activeNav.
+// Role z sesji służą tylko do wyświetlenia menu - uprawnienia zawsze sprawdza require_role() w PHP.
 $siteRole = $_SESSION['role'] ?? null;
 $siteName = $_SESSION['name'] ?? null;
 $activeNav = $activeNav ?? '';
