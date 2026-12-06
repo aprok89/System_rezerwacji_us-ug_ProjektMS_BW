@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/_init.php';
 
-
+// ---- operacje POST: usuń / zmień aktywność ----
 if (is_post()) {
     csrf_verify();
     $id     = (int)($_POST['id'] ?? 0);
@@ -34,7 +34,7 @@ if (is_post()) {
     ])));
 }
 
-
+// ---- filtry ----
 $q        = trim($_GET['q'] ?? '');
 $category = (int)($_GET['category'] ?? 0);
 $state    = $_GET['state'] ?? '';
