@@ -8,7 +8,8 @@ $pdo  = db();
 
 $id = (int)($_GET['id'] ?? 0);
 
-
+// Kontrola WŁASNOŚCI danych: r.user_id = zalogowany klient.
+// Zmiana ?id=152 na ?id=153 nie pokaże cudzej rezerwacji.
 $st = $pdo->prepare(
     "SELECT r.*, s.name AS service_name, s.price, s.duration,
             CONCAT(eu.name, ' ', eu.surname) AS employee_name
