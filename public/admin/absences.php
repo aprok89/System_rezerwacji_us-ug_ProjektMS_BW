@@ -25,6 +25,7 @@ if (is_post()) {
 
     if ($action === 'delete') {
         $absId = (int)($_POST['absence_id'] ?? 0);
+        // warunek employee_id chroni przed usunięciem cudzego wpisu przez podmianę identyfikatora
         $del = $pdo->prepare('DELETE FROM employee_absences WHERE id = ? AND employee_id = ?');
         $del->execute([$absId, $id]);
         if ($del->rowCount() > 0) {
@@ -55,6 +56,7 @@ if (is_post()) {
                 $newId = (int)$pdo->lastInsertId();
                 log_admin("Dodano nieobecność pracownika: $empName ({$form['date_from']} - {$form['date_to']})", 'employee_absences', $newId);
 
+                // ostrzeżenie o istniejących rezerwacjach w tym okresie
                 $c = $pdo->prepare("SELECT COUNT(*) FROM reservations
                                     WHERE employee_id = ? AND status <> 'anulowana' AND reservation_date BETWEEN ? AND ?");
                 $c->execute([$id, $form['date_from'], $form['date_to']]);
