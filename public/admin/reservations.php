@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/_init.php';
 
-
+// ---- filtry (GET) ----
 $dateFrom = $_GET['date_from'] ?? '';
 $dateTo   = $_GET['date_to'] ?? '';
 $status   = $_GET['status'] ?? '';
@@ -14,38 +14,30 @@ if (!$validDate($dateTo))   $dateTo = '';
 if (!isset(RESERVATION_STATUSES[$status])) $status = '';
 
 $where = []; $params = [];
-if ($dateFrom !== '') { $where[] = 'r.reservation_date >= ?'; $params[] = $dateFrom; }
-if ($dateTo !== '')   { $where[] = 'r.reservation_date <= ?'; $params[] = $dateTo; }
-if ($status !== '')   { $where[] = 'r.status = ?';            $params[] = $status; }
-if ($employee > 0)    { $where[] = 'r.employee_id = ?';       $params[] = $employee; }
+if ($dateFrom !== '') { $where[] = 'v.reservation_date >= ?'; $params[] = $dateFrom; }
+if ($dateTo !== '')   { $where[] = 'v.reservation_date <= ?'; $params[] = $dateTo; }
+if ($status !== '')   { $where[] = 'v.status = ?';            $params[] = $status; }
+if ($employee > 0)    { $where[] = 'v.employee_id = ?';       $params[] = $employee; }
 if ($q !== '') {
-    $where[] = "(CONCAT(c.name, ' ', c.surname) LIKE ? OR c.email LIKE ? OR s.name LIKE ?)";
+    $where[] = '(v.client_name LIKE ? OR v.client_email LIKE ? OR v.service_name LIKE ?)';
     array_push($params, "%$q%", "%$q%", "%$q%");
 }
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
-$from = 'FROM reservations r
-         JOIN services s   ON s.id  = r.service_id
-         JOIN users c      ON c.id  = r.user_id
-         JOIN employees em ON em.id = r.employee_id
-         JOIN users eu     ON eu.id = em.user_id';
-
+// Widok v_reservation_details zastępuje czteroczłonowe złączenie JOIN w każdym zapytaniu.
 $perPage = 15;
-$st = $pdo->prepare("SELECT COUNT(*) $from $whereSql");
+$st = $pdo->prepare("SELECT COUNT(*) FROM " . db_view('v_reservation_details') . " v $whereSql");
 $st->execute($params);
 [$page, $pages, $offset] = paginate((int)$st->fetchColumn(), $perPage, (int)($_GET['page'] ?? 1));
 
 $rows = fetch_page($pdo,
-    "SELECT r.id, r.reservation_date, r.start_time, r.end_time, r.status,
-            s.name AS service_name, s.price,
-            CONCAT(c.name, ' ', c.surname) AS client_name,
-            CONCAT(eu.name, ' ', eu.surname) AS employee_name
-     $from $whereSql ORDER BY r.reservation_date DESC, r.start_time DESC",
+    "SELECT v.reservation_id AS id, v.reservation_date, v.start_time, v.end_time, v.status,
+            v.service_name, v.price, v.client_name, v.employee_name
+     FROM " . db_view('v_reservation_details') . " v $whereSql
+     ORDER BY v.reservation_date DESC, v.start_time DESC",
     $params, $perPage, $offset);
 
-$employees = $pdo->query(
-    'SELECT em.id, CONCAT(u.name, " ", u.surname) AS full_name
-     FROM employees em JOIN users u ON u.id = em.user_id ORDER BY u.surname, u.name')->fetchAll();
+$employees = $pdo->query('SELECT employee_id AS id, CONCAT(name, " ", surname) AS full_name FROM ' . db_view('v_employees') . ' v ORDER BY surname, name')->fetchAll();
 
 $pageTitle = 'Rezerwacje';
 $activeNav = 'reservations';
