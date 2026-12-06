@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/_init.php';
 
-
+// ---- usuwanie (tylko POST) ----
 if (is_post()) {
     csrf_verify();
     $id = (int)($_POST['id'] ?? 0);
@@ -19,7 +19,7 @@ if (is_post()) {
     redirect('categories.php');
 }
 
-
+// ---- lista z wyszukiwaniem i paginacją ----
 $q       = trim($_GET['q'] ?? '');
 $perPage = 10;
 
