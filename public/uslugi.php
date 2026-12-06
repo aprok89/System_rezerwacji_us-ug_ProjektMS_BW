@@ -1,33 +1,39 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/includes/booking.php';
 $pdo = db();
 
-$category = (int)($_GET['category'] ?? 0);
+// ---- filtry: kategoria, dostępność, data z kalendarza ----
+$category      = (int)($_GET['category'] ?? 0);
+$onlyAvailable = ($_GET['available'] ?? '') === '1';
+$date          = is_string($_GET['date'] ?? null) ? trim($_GET['date']) : '';
+if ($date !== '' && (!valid_date($date) || $date < date('Y-m-d') || $date > booking_max_date())) {
+    $date = '';
+}
 
-$categories = $pdo->query(
-    'SELECT DISTINCT c.id, c.name
-     FROM service_categories c JOIN services s ON s.category_id = c.id AND s.active = 1
-     ORDER BY c.name')->fetchAll();
+// Widok v_active_services: tylko aktywne usługi + liczba pracowników, którzy je wykonują.
+$categories = $pdo->query('SELECT DISTINCT category_id, category_name FROM ' . db_view('v_active_services') . ' v ORDER BY category_name')->fetchAll();
 
-// Publicznie widoczne są wyłącznie AKTYWNE usługi.
-$sql = 'SELECT s.id, s.name, s.description, s.duration, s.price, c.name AS category_name,
-               (SELECT COUNT(*) FROM employee_services es
-                  JOIN employees em ON em.id = es.employee_id
-                  JOIN users u ON u.id = em.user_id
-                WHERE es.service_id = s.id AND em.active = 1 AND u.active = 1) AS staff_count
-        FROM services s JOIN service_categories c ON c.id = s.category_id
-        WHERE s.active = 1';
+$sql = 'SELECT service_id AS id, service_name AS name, description, duration, price, category_name, staff_count
+        FROM ' . db_view('v_active_services') . ' v WHERE 1 = 1';
 $params = [];
 if ($category > 0) {
-    $sql .= ' AND s.category_id = ?';
+    $sql .= ' AND category_id = ?';
     $params[] = $category;
 }
-$st = $pdo->prepare($sql . ' ORDER BY c.name, s.name');
+if ($onlyAvailable || $date !== '') {
+    $sql .= ' AND staff_count > 0';
+}
+$st = $pdo->prepare($sql . ' ORDER BY category_name, name');
 $st->execute($params);
 
 $grouped = [];
 foreach ($st->fetchAll() as $row) {
+    // filtr daty: zostają usługi, które mają wolną godzinę u któregoś pracownika w wybranym dniu
+    if ($date !== '' && !booking_service_has_slots($pdo, (int)$row['id'], (int)$row['duration'], $date)) {
+        continue;
+    }
     $grouped[$row['category_name']][] = $row;
 }
 
@@ -35,15 +41,29 @@ $pageTitle = 'Oferta usług';
 $activeNav = 'offer';
 require __DIR__ . '/includes/site_header.php';
 ?>
-<div class="filters-bar">
-    <a class="chip<?= $category === 0 ? ' active' : '' ?>" href="uslugi.php">Wszystkie</a>
-    <?php foreach ($categories as $c): ?>
-        <a class="chip<?= $category === (int)$c['id'] ? ' active' : '' ?>" href="uslugi.php?category=<?= (int)$c['id'] ?>"><?= e($c['name']) ?></a>
-    <?php endforeach; ?>
-</div>
+<form class="card filters" method="get">
+    <label>Kategoria
+        <select name="category">
+            <option value="0">Wszystkie</option>
+            <?php foreach ($categories as $c): ?>
+                <option value="<?= (int)$c['category_id'] ?>"<?= $category === (int)$c['category_id'] ? ' selected' : '' ?>><?= e($c['category_name']) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
+    <label>Wolny termin w dniu
+        <input type="date" name="date" value="<?= e($date) ?>" min="<?= e(date('Y-m-d')) ?>" max="<?= e(booking_max_date()) ?>">
+    </label>
+    <label class="check"><input type="checkbox" name="available" value="1"<?= $onlyAvailable ? ' checked' : '' ?>> Tylko dostępne</label>
+    <button class="btn" type="submit">Filtruj</button>
+    <a class="btn btn-light" href="uslugi.php">Wyczyść</a>
+</form>
+
+<?php if ($date !== ''): ?>
+    <p class="muted">Pokazuję usługi z wolnym terminem w dniu <?= e(date('d.m.Y', strtotime($date))) ?>.</p>
+<?php endif; ?>
 
 <?php if (!$grouped): ?>
-    <div class="card"><p class="muted">Brak usług w wybranej kategorii.</p></div>
+    <div class="card"><p class="muted">Brak usług spełniających wybrane kryteria.</p></div>
 <?php endif; ?>
 
 <?php foreach ($grouped as $catName => $services): ?>
