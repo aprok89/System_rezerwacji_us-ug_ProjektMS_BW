@@ -43,7 +43,7 @@ if (is_post()) {
     if (mb_strlen($emp['surname']) < 2 || mb_strlen($emp['surname']) > 50) $errors[] = 'Nazwisko musi mieć od 2 do 50 znaków.';
     if (!filter_var($emp['email'], FILTER_VALIDATE_EMAIL))                  $errors[] = 'Podaj poprawny adres e-mail.';
     if (!preg_match('/^[0-9 +\-]{9,20}$/', $emp['phone']))                  $errors[] = 'Podaj poprawny numer telefonu (9-20 znaków: cyfry, spacje, +, -).';
-    if (mb_strlen($emp['description']) > 100)                               $errors[] = 'Opis może mieć maksymalnie 100 znaków.';
+    if (mb_strlen($emp['description']) > 255)\1$errors[] = 'Opis może mieć maksymalnie 255 znaków.';
     if (mb_strlen($emp['email']) > 100)                                     $errors[] = 'E-mail może mieć maksymalnie 100 znaków.';
     if (!$id && strlen($password) < 8)                                      $errors[] = 'Hasło musi mieć co najmniej 8 znaków.';
     if ($id && $password !== '' && strlen($password) < 8)                   $errors[] = 'Nowe hasło musi mieć co najmniej 8 znaków.';
@@ -112,7 +112,7 @@ require __DIR__ . '/_header.php';
     <label><?= $id ? 'Nowe hasło (zostaw puste, aby nie zmieniać)' : 'Hasło (min. 8 znaków)' ?>
         <input type="password" name="password" autocomplete="new-password"<?= $id ? '' : ' required' ?>>
     </label>
-    <label>Opis <textarea name="description" maxlength="100"><?= e($emp['description']) ?></textarea></label>
+    <label>Opis <textarea name="description" maxlength="255"><?= e($emp['description']) ?></textarea></label>
 
     <label>Wykonywane usługi</label>
     <?php if (!$services): ?><p class="muted">Najpierw dodaj usługi.</p><?php endif; ?>
