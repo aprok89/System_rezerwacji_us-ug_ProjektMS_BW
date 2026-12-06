@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
 
-$user = require_login('login.php'); 
+$user = require_login('login.php');   // każda rola, ale tylko zalogowany
 $pdo  = db();
 
 $homeByRole = ['admin' => 'admin/index.php', 'employee' => 'employee/index.php', 'client' => 'moje_rezerwacje.php'];
@@ -20,7 +20,7 @@ if (is_post()) {
     csrf_verify();
     $action = $_POST['action'] ?? '';
 
-    // Edytownie Danych Bazy
+    // ---------- edycja danych ----------
     if ($action === 'profile') {
         foreach ($form as $k => $_) {
             $v = $_POST[$k] ?? '';
@@ -50,7 +50,7 @@ if (is_post()) {
         }
     }
 
-    // Zmiana hasla po podandiu starego
+    // ---------- zmiana hasła po podaniu starego ----------
     if ($action === 'password') {
         $old  = is_string($_POST['old_password'] ?? null) ? $_POST['old_password'] : '';
         $new  = is_string($_POST['new_password'] ?? null) ? $_POST['new_password'] : '';
