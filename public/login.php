@@ -3,13 +3,12 @@ declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
 
 // Przekierowanie do właściwego panelu zależnie od roli.
-// Panel klienta powstanie w etapie 4
 function redirect_by_role(string $role): void
 {
     switch ($role) {
         case 'admin':    redirect('admin/index.php');
         case 'employee': redirect('employee/index.php');
-        default:         redirect('moje_rezerwacje.php');  // Dodanie przekierowanie do rzererwacji jak sie klienta odpali
+        default:         redirect('moje_rezerwacje.php'); // klient
     }
 }
 
@@ -28,7 +27,7 @@ if (is_post()) {
         $st->execute([$email]);
         $user = $st->fetch();
 
-
+        // Jeden wspólny komunikat - nie zdradzamy, czy e-mail istnieje.
         if ($user && (int)$user['active'] && password_verify($password, $user['password'])) {
             login_clear_failures($email);
             session_regenerate_id(true);
@@ -69,6 +68,7 @@ if (!empty($_SESSION['user_id']) && !empty($_SESSION['role'])) {
         </label>
         <button class="btn" type="submit">Zaloguj się</button>
     </form>
+    <p class="muted"><a href="haslo_reset.php">Nie pamiętasz hasła?</a></p>
     <p class="muted"><a href="rejestracja.php">Nie masz konta? Zarejestruj się</a></p>
 </main>
 </body>
