@@ -1,5 +1,5 @@
 <?php
-
+// Wspólna tabela wizyt pracownika. Użycie: render_visits($rows);
 function render_visits(array $rows): void
 {
     ?>
@@ -25,11 +25,10 @@ function render_visits(array $rows): void
     <?php
 }
 
-
-const VISITS_SELECT =
-    "SELECT r.id, r.reservation_date, r.start_time, r.end_time, r.status,
-            CONCAT(c.name, ' ', c.surname) AS client_name, c.phone AS client_phone,
-            s.name AS service_name
-     FROM reservations r
-     JOIN users c    ON c.id = r.user_id
-     JOIN services s ON s.id = r.service_id";
+/** Wspólna część zapytania. Ograniczenie r.employee_id = ? gwarantuje dostęp tylko do własnych wizyt. */
+function visits_select(): string
+{
+    return "SELECT r.reservation_id AS id, r.reservation_date, r.start_time, r.end_time, r.status,
+                   r.client_name, r.client_phone, r.service_name
+            FROM " . db_view('v_reservation_details') . " r";
+}
