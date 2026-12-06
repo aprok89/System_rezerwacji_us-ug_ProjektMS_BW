@@ -1,12 +1,17 @@
 <?php
-
+// Oczekuje zmiennych: $pageTitle (string), $activeNav (string)
 $nav = [
     'dashboard'    => ['index.php',        'Dashboard'],
+    'calendar'     => ['calendar.php',     'Kalendarz'],
     'categories'   => ['categories.php',   'Kategorie'],
     'services'     => ['services.php',     'Usługi'],
     'employees'    => ['employees.php',    'Pracownicy'],
+    'users'        => ['users.php',        'Użytkownicy'],
     'reservations' => ['reservations.php', 'Rezerwacje'],
+    'reports'      => ['raporty.php',      'Raporty'],
     'logs'         => ['logs.php',         'Log operacji'],
+    'demo'         => ['demo_sql.php',     'Demo SQL'],
+    'diag'         => ['diagnostyka.php',  'Diagnostyka'],
 ];
 ?>
 <!DOCTYPE html>
