@@ -5,7 +5,7 @@ require __DIR__ . '/includes/booking.php';
 $pdo = db();
 
 $id = (int)($_GET['id'] ?? 0);
-$service = booking_get_service($pdo, $id);   // <--- o to tylko bedzie do aktynwych uslug 
+$service = booking_get_service($pdo, $id);   // tylko aktywna usługa
 if (!$service) {
     flash('Nie znaleziono usługi.', 'error');
     redirect('uslugi.php');
