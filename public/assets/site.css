@@ -1,6 +1,6 @@
 @import url('../admin/assets/admin.css');
 
-/* Jakies fajne dodatki do strony klienta*/
+/* Dodatki dla części klienta */
 .site-footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 24px 12px; }
 
 .filters-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
