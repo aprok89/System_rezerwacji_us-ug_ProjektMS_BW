@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/includes/mail.php';
 
 $errors = [];
 $form = ['name' => '', 'surname' => '', 'email' => '', 'phone' => ''];
@@ -33,6 +34,7 @@ if (is_post()) {
         try {
             db()->prepare("INSERT INTO users (name, surname, email, password, phone, role) VALUES (?,?,?,?,?, 'client')")
                 ->execute([$form['name'], $form['surname'], $form['email'], password_hash($password, PASSWORD_DEFAULT), $form['phone']]);
+            mail_registration($form['email'], $form['name']);   // potwierdzenie rejestracji e-mailem
             flash('Konto zostało utworzone. Możesz się zalogować.');
             redirect('login.php');
         } catch (PDOException $ex) {
