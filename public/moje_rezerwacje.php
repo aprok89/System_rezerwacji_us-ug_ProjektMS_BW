@@ -6,58 +6,42 @@ require __DIR__ . '/includes/booking.php';
 $user = require_role(['client'], 'login.php');
 $pdo  = db();
 
-//Usuwanie rezerwacji ale tylko wlasnych
+/* ---------- anulowanie WŁASNEJ, PRZYSZŁEJ rezerwacji (POST) ---------- */
 if (is_post()) {
     csrf_verify();
     $id = (int)($_POST['id'] ?? 0);
 
+    // user_id w warunku: klient nie anuluje cudzej rezerwacji przez podmianę identyfikatora
+    $st = $pdo->prepare('SELECT id, status, reservation_date, start_time FROM reservations WHERE id = ? AND user_id = ?');
+    $st->execute([$id, $user['id']]);
+    $r = $st->fetch();
+
     try {
-        $pdo->beginTransaction();
-
-        $st = $pdo->prepare('SELECT id, status, reservation_date, start_time
-                             FROM reservations WHERE id = ? AND user_id = ? FOR UPDATE');
-        $st->execute([$id, $user['id']]);
-        $r = $st->fetch();
-
         if (!$r) {
-            $pdo->rollBack();
             flash('Nie znaleziono rezerwacji.', 'error');
         } elseif (!in_array($r['status'], ACTIVE_STATUSES, true)) {
-            $pdo->rollBack();
             flash('Tej rezerwacji nie można już anulować.', 'error');
         } elseif (strtotime($r['reservation_date'] . ' ' . $r['start_time']) <= time()) {
-            $pdo->rollBack();
             flash('Można anulować tylko przyszłe rezerwacje.', 'error');
+        } elseif (reservation_change_status($pdo, $id, $r['status'], 'anulowana', (int)$user['id'])) {
+            flash('Rezerwacja została anulowana.');
         } else {
-            if (reservation_change_status($pdo, $id, $r['status'], 'anulowana', (int)$user['id'])) {
-                $pdo->commit();
-                flash('Rezerwacja została anulowana.');
-            } else {
-                $pdo->rollBack();
-                flash('Status tej rezerwacji zdążył się zmienić. Odśwież stronę.', 'error');
-            }
+            flash('Status tej rezerwacji zdążył się zmienić. Odśwież stronę.', 'error');
         }
     } catch (PDOException $ex) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
         error_log($ex->getMessage());
         flash('Nie udało się anulować rezerwacji.', 'error');
     }
     redirect('moje_rezerwacje.php');
 }
 
-//Lista rezerjawacji wlasynch
+/* ---------- lista własnych rezerwacji ---------- */
+// Widok v_reservation_details łączy rezerwację z usługą i pracownikiem.
 $st = $pdo->prepare(
-    "SELECT r.id, r.reservation_date, r.start_time, r.end_time, r.status,
-            s.name AS service_name, s.price,
-            CONCAT(eu.name, ' ', eu.surname) AS employee_name
-     FROM reservations r
-     JOIN services s   ON s.id  = r.service_id
-     JOIN employees em ON em.id = r.employee_id
-     JOIN users eu     ON eu.id = em.user_id
-     WHERE r.user_id = ?
-     ORDER BY r.reservation_date, r.start_time");
+    "SELECT reservation_id AS id, reservation_date, start_time, end_time, status,
+            service_name, price, employee_name
+     \1client_id = ?
+     ORDER BY reservation_date, start_time");
 $st->execute([$user['id']]);
 
 $upcoming = [];
@@ -70,7 +54,7 @@ foreach ($st->fetchAll() as $r) {
         $past[] = $r;
     }
 }
-$past = array_reverse($past);
+$past = array_reverse($past); // najnowsze na górze
 
 function render_reservations(array $rows, bool $withCancel): void
 {
