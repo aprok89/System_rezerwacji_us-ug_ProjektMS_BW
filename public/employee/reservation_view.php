@@ -4,7 +4,8 @@ require __DIR__ . '/_init.php';
 
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 
-
+// r.employee_id = $empId: pracownik widzi i zmienia WYŁĄCZNIE własne wizyty.
+// Cudzy identyfikator daje ten sam efekt co brak rezerwacji (nie zdradzamy, że istnieje).
 $st = $pdo->prepare(
     "SELECT r.*, s.name AS service_name, s.price, s.duration,
             CONCAT(c.name, ' ', c.surname) AS client_name, c.email AS client_email, c.phone AS client_phone
@@ -24,7 +25,7 @@ $allowed = EMPLOYEE_TRANSITIONS[$res['status']] ?? [];
 if (is_post()) {
     csrf_verify();
     $new = $_POST['status'] ?? '';
-    if (!is_string($new) || !in_array($new, $allowed, true)) {   
+    if (!is_string($new) || !in_array($new, $allowed, true)) {   // tylko dozwolone przejścia
         flash('Ta zmiana statusu nie jest dozwolona.', 'error');
     } else {
         try {
