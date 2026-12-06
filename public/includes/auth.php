@@ -6,10 +6,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/database.php';
+require_once __DIR__ . '/views.php';
 
-date_default_timezone_set('Europe/Warsaw'); 
+date_default_timezone_set('Europe/Warsaw'); // spójny czas w całej aplikacji (rezerwacje, anulowanie)
 
-
+/* Klucze = wartości ENUM z tabeli reservations (database.sql). */
 const RESERVATION_STATUSES = [
     'oczekująca'   => 'Oczekująca',
     'potwierdzona' => 'Potwierdzona',
@@ -17,7 +18,7 @@ const RESERVATION_STATUSES = [
     'anulowana'    => 'Anulowana',
 ];
 
-
+/* Klasy CSS (bez polskich znaków) dla plakietek statusu. */
 const STATUS_CLASSES = [
     'oczekująca'   => 'pending',
     'potwierdzona' => 'confirmed',
@@ -37,7 +38,7 @@ const DAYS = [
     5 => 'Piątek', 6 => 'Sobota', 7 => 'Niedziela',
 ];
 
-
+/** Zabezpieczenie przed XSS - używać przy każdym wypisywaniu danych w HTML. */
 function e(mixed $value): string
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
@@ -49,7 +50,7 @@ function redirect(string $url): void
     exit;
 }
 
-
+/* ---------- komunikaty (flash) ---------- */
 
 function flash(string $message, string $type = 'success'): void
 {
@@ -63,7 +64,7 @@ function get_flash(): array
     return $messages;
 }
 
-
+/* ---------- CSRF ---------- */
 
 function csrf_token(): string
 {
@@ -78,7 +79,7 @@ function csrf_field(): string
     return '<input type="hidden" name="csrf" value="' . e(csrf_token()) . '">';
 }
 
-
+/** Wywołać na początku obsługi każdego formularza POST. */
 function csrf_verify(): void
 {
     $sent = $_POST['csrf'] ?? '';
@@ -93,9 +94,13 @@ function is_post(): bool
     return $_SERVER['REQUEST_METHOD'] === 'POST';
 }
 
+/* ---------- kontrola dostępu ---------- */
 
-
-
+/**
+ * Wpuszcza tylko zalogowanego, aktywnego użytkownika o jednej z podanych ról.
+ * Rola i aktywność są sprawdzane w bazie przy każdym żądaniu, nie tylko w sesji.
+ * $loginUrl: adres logowania względem bieżącej strony ('login.php' lub '../login.php').
+ */
 function require_role(array $roles, string $loginUrl = '../login.php'): array
 {
     $id = $_SESSION['user_id'] ?? null;
@@ -121,19 +126,19 @@ function require_role(array $roles, string $loginUrl = '../login.php'): array
     return $user;
 }
 
-
+/** Dowolny zalogowany użytkownik (klient, pracownik lub administrator). */
 function require_login(string $loginUrl = 'login.php'): array
 {
     return require_role(['client', 'employee', 'admin'], $loginUrl);
 }
 
-
+/** Tylko administrator (strony w /admin). */
 function require_admin(): array
 {
     return require_role(['admin']);
 }
 
-
+/* ---------- limit prób logowania (tabela login_attempts) ---------- */
 
 const LOGIN_MAX_ATTEMPTS   = 5;
 const LOGIN_WINDOW_MINUTES = 15;
@@ -147,7 +152,7 @@ function login_is_blocked(string $email): bool
         $st->execute([mb_substr(mb_strtolower($email), 0, 100)]);
         return (int)$st->fetchColumn() >= LOGIN_MAX_ATTEMPTS;
     } catch (PDOException $ex) {
-        error_log('login_attempts: ' . $ex->getMessage()); 
+        error_log('login_attempts: ' . $ex->getMessage()); // brak tabeli nie może zablokować logowania
         return false;
     }
 }
@@ -158,7 +163,7 @@ function login_register_failure(string $email): void
         $pdo = db();
         $pdo->prepare('INSERT INTO login_attempts (email, ip) VALUES (?, ?)')
             ->execute([mb_substr(mb_strtolower($email), 0, 100), substr($_SERVER['REMOTE_ADDR'] ?? 'unknown', 0, 45)]);
-        $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 1 DAY)'); 
+        $pdo->exec('DELETE FROM login_attempts WHERE attempted_at < (NOW() - INTERVAL 1 DAY)'); // sprzątanie
     } catch (PDOException $ex) {
         error_log('login_attempts: ' . $ex->getMessage());
     }
@@ -174,7 +179,7 @@ function login_clear_failures(string $email): void
     }
 }
 
-
+/* ---------- log operacji administratora (tabela admin_logs) ---------- */
 
 function log_admin(string $action, ?string $table = null, ?int $targetId = null): void
 {
@@ -182,11 +187,11 @@ function log_admin(string $action, ?string $table = null, ?int $targetId = null)
         $st = db()->prepare('INSERT INTO admin_logs (admin_id, action, target_table, target_id) VALUES (?, ?, ?, ?)');
         $st->execute([(int)($_SESSION['user_id'] ?? 0), mb_substr($action, 0, 255), $table, $targetId]);
     } catch (PDOException $ex) {
-        error_log('admin_logs: ' . $ex->getMessage()); 
+        error_log('admin_logs: ' . $ex->getMessage()); // błąd logu nie może zepsuć operacji
     }
 }
 
-
+/** Nazwa rekordu do wpisu w logu (tylko wybrane tabele ze stałej listy). */
 function row_name(string $table, int $id): string
 {
     if (!in_array($table, ['service_categories', 'services'], true)) {
@@ -198,7 +203,7 @@ function row_name(string $table, int $id): string
     return $name !== false ? (string)$name : '#' . $id;
 }
 
-
+/* ---------- paginacja ---------- */
 
 function paginate(int $total, int $perPage, int $page): array
 {
@@ -222,7 +227,7 @@ function pagination_links(int $page, int $pages): string
     return $html . '</nav>';
 }
 
-
+/** Zapytanie ze stronicowaniem (LIMIT/OFFSET muszą być intami). */
 function fetch_page(PDO $pdo, string $sql, array $params, int $perPage, int $offset): array
 {
     $st = $pdo->prepare($sql . ' LIMIT ? OFFSET ?');
