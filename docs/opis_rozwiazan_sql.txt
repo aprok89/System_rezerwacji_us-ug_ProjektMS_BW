@@ -1,0 +1,176 @@
+OPIS ROZWIĄZAŃ W BAZIE DANYCH I APLIKACJI
+System rezerwacji usług (gabinet masażu) - PHP 8, MySQL 8, HTML5, CSS3, JavaScript
+
+Skrypt bazy: database/database.sql (tabele, widoki, funkcje, wyzwalacze, procedury i dane testowe).
+Aplikacja działa lokalnie (XAMPP) Konta testowe (hasło haslo123):
+
+admin: admin@masaz.pl
+pracownik: piotr.nowak@masaz.pl
+klient: jan.kowalski@wp.pl
+
+
+=1. STRONA DEMO SQL - JAK DZIAŁA
+
+Gdzie:   po zalogowaniu jako administrator: menu panelu -> "Demo SQL" (plik public/admin/demo_sql.php).
+         Strona jest dostępna tylko dla administratora (kontrola require_admin w PHP).
+Po co:   w jednym miejscu pokazuje wszystkie widoki, funkcje, wyzwalacze, procedury i transakcje
+         oraz pozwala je uruchomić na żywo.
+
+Strona składa się z pięciu sekcji:
+
+  1) Obiekty bazy i ich użycie w aplikacji
+     Tabela wszystkich obiektów SQL (6 widoków, 3 funkcje, 6 wyzwalaczy, 3 procedury). Przy każdym obiekcie:
+     typ, nazwa, stan w bazie ("istnieje"), miejsce użycia w aplikacji i rozwijana definicja kodu SQL
+     (przycisk "Pokaż definicję").
+
+  2) Widoki - podgląd danych
+     Dla każdego z 6 widoków pierwsze 5 wierszy wyniku (SELECT * FROM widok LIMIT 5).
+
+  3) Funkcje SQL - formularze do uruchomienia
+     - fn_service_price: wybierasz usługę, wynik to jej cena,
+     - fn_employee_available: wybierasz pracownika, usługę, datę i godzinę; wynik 1 = termin możliwy,
+       0 = niedostępny (domyślnie wpisany jest termin istniejącej rezerwacji, więc wynik to 0; zmiana godziny daje 1),
+     - fn_month_revenue: rok i miesiąc, wynik to przychód ze zrealizowanych wizyt.
+
+  4) Wyzwalacze - pokaz działania (wszystkie próby są wycofywane ROLLBACK-iem, nic nie zostaje w bazie)
+     - kolizja terminów (trg_reservations_before_insert): próba dodania rezerwacji w zajętym terminie,
+       baza odrzuca zapis i pokazuje komunikat z wyzwalacza,
+     - historia statusów (trg_reservations_after_update): zmiana statusu wybranej rezerwacji, strona liczy wiersze
+       historii przed i po zmianie (rośnie o 1 - wiersz dopisał wyzwalacz),
+     - ochrona ostatniego administratora (trg_users_protect_last_admin_update): próba wyłączenia wszystkich
+       administratorów naraz, wyzwalacz blokuje ostatnie konto.
+
+  5) Procedury składowane i transakcje
+     - przycisk "Utwórz i anuluj rezerwację testową": strona znajduje pierwszy wolny termin, tworzy rezerwację
+       procedurą sp_create_reservation, anuluje ją procedurą sp_cancel_reservation i wyświetla historię statusów
+       z autorem zmiany. Jedyny trwały ślad to ta jedna anulowana rezerwacja (komentarz "DEMO"), jej historia
+       i wpis w logu administratora,
+     - przycisk "Uruchom transakcję testową": START TRANSACTION, INSERT nowej kategorii, ROLLBACK;
+       strona pokazuje liczbę kategorii przed, w trakcie i po cofnięciu (po ROLLBACK liczba wraca do wartości początkowej).
+
+
+To samo można sprawdzić ręcznie w phpMyAdmin (przykłady są też na końcu pliku database.sql):
+  SELECT * FROM v_active_services;
+  SELECT * FROM v_reservation_details ORDER BY reservation_date, start_time;
+  SELECT fn_employee_available(1,5,'2026-12-07','10:00:00');
+  SELECT fn_month_revenue(2026,12);
+  SET @id = NULL;
+  CALL sp_create_reservation(5,1,5,'2026-12-08','10:00:00','Rezerwacja z aplikacji',@id);
+  SELECT @id;
+  CALL sp_cancel_reservation(@id,1);
+
+
+2. WIDOKI (VIEW) - DO CZEGO I GDZIE
+
+
+v_active_services
+  Aktywne usługi z kategorią i liczbą aktywnych pracowników (staff_count).
+  Użyty w: public/uslugi.php (oferta, filtry kategorii, dostępności i daty).
+
+v_employees
+  Pracownicy (imię, nazwisko, kontakt, opis, aktywność) bez ręcznego łączenia tabel users i employees.
+  Użyty w: admin/reservations.php, admin/calendar.php, admin/demo_sql.php (listy pracowników).
+
+v_reservation_details
+  Pełne dane rezerwacji: klient, pracownik, usługa, kategoria, cena, termin, status.
+  Użyty w: admin/reservations.php (lista, filtry, stronicowanie), admin/calendar.php (wizyty dnia),
+  admin/user_form.php (historia klienta), public/moje_rezerwacje.php (historia zamówień klienta),
+  public/employee/index.php i employee/visits.php (wizyty pracownika), public/includes/mail.php (mail z potwierdzeniem).
+
+v_monthly_revenue
+  Liczba zrealizowanych wizyt i przychód w każdym miesiącu.
+  Użyty w: admin/raporty.php.
+
+v_dashboard_stats
+  Liczniki dashboardu (klienci, pracownicy, usługi, rezerwacje, rezerwacje na dziś) w jednym wierszu.
+  Użyty w: admin/index.php.
+
+v_daily_load
+  Liczba aktywnych rezerwacji w danym dniu i u danego pracownika.
+  Użyty w: admin/calendar.php (kalendarz miesięczny).
+
+
+3. FUNKCJE SKŁADOWANE (FUNCTION)
+
+
+fn_employee_available(pracownik, usługa, data, godzina)
+  Zwraca 1, gdy termin jest możliwy (usługa i pracownik aktywni, pracownik wykonuje usługę, wizyta mieści się
+  w godzinach pracy, brak urlopu i brak kolizji), w przeciwnym razie 0.
+  Użyta w: procedurze sp_create_reservation oraz public/includes/booking.php (booking_validate - dodatkowa kontrola
+  przy każdej rezerwacji), a także na stronie Demo SQL.
+
+fn_month_revenue(rok, miesiąc)
+  Przychód ze zrealizowanych wizyt w danym miesiącu.
+  Użyta w: admin/raporty.php oraz na stronie Demo SQL.
+
+fn_service_price(id_usługi)
+  Cena aktywnej usługi (NULL dla nieaktywnej).
+  Użyta na stronie Demo SQL. Aplikacja pobiera ceny z tabeli services i widoków, więc poza demonstracją
+  nie jest wywoływana z kodu PHP.
+
+
+4. WYZWALACZE (TRIGGER)
+
+
+trg_reservations_before_insert (BEFORE INSERT na reservations)
+  Przed zapisem sprawdza: aktywność usługi i pracownika, czy pracownik wykonuje usługę, zgodność godziny końca
+  z czasem trwania usługi, godziny pracy, urlopy i kolizje terminów. Przy błędzie zgłasza SQLSTATE 45000
+  z polskim komunikatem, który aplikacja pokazuje użytkownikowi.
+  Działa przy każdym dodaniu rezerwacji (public/includes/booking.php).
+
+trg_reservations_before_update (BEFORE UPDATE na reservations)
+  Te same kontrole, ale tylko gdy zmienia się termin, pracownik lub usługa albo przywracana jest anulowana
+  rezerwacja. Zmiana samego statusu (np. na "zrealizowana") nie jest blokowana, nawet jeśli grafik
+  pracownika zmienił się po złożeniu rezerwacji.
+  Działa w admin/reservation_view.php (przywracanie anulowanej rezerwacji).
+
+trg_reservations_after_insert i trg_reservations_after_update (AFTER INSERT / AFTER UPDATE)
+  Automatycznie dopisują wiersz do reservation_status_history przy nowej rezerwacji i przy zmianie statusu.
+  Autora zmiany uzupełnia procedura (sp_change_reservation_status) lub funkcja PHP reservation_history_record.
+  Historia jest widoczna w admin/reservation_view.php, employee/reservation_view.php i moja_rezerwacja.php.
+
+trg_users_protect_last_admin_update i trg_users_protect_last_admin_delete (BEFORE UPDATE / BEFORE DELETE na users)
+  Nie pozwalają wyłączyć, zdegradować ani usunąć ostatniego aktywnego administratora (SQLSTATE 45002).
+  Działają w admin/users.php i admin/user_form.php (aplikacja pokazuje czytelny komunikat).
+
+
+5. PROCEDURY SKŁADOWANE (PROCEDURE)
+
+
+sp_create_reservation
+  Własna transakcja: blokada wiersza pracownika, walidacja (w tym fn_employee_available), INSERT rezerwacji.
+  Użyta w: public/includes/booking.php (booking_create_via_procedure) przy zapisie rezerwacji przez klienta.
+
+sp_change_reservation_status i sp_cancel_reservation
+  Własna transakcja: zmiana statusu rezerwacji i zapis autora zmiany w historii.
+  Użyte w: public/includes/booking.php (reservation_change_status), czyli w admin/reservation_view.php,
+  employee/reservation_view.php i public/moje_rezerwacje.php (anulowanie przez klienta).
+
+
+6. TRANSAKCJE
+
+W bazie (procedury): sp_create_reservation, sp_change_reservation_status (START TRANSACTION, COMMIT, ROLLBACK
+przy błędzie przez EXIT HANDLER).
+W PHP (PDO: beginTransaction, commit, rollBack):
+  - public/haslo_reset.php i haslo_nowe.php (token resetu hasła, zmiana hasła),
+  - admin/employee_form.php (konto użytkownika + profil pracownika + przypisane usługi),
+  - admin/employees.php (dezaktywacja i usuwanie pracownika z powiązanymi danymi),
+  - admin/employee_availability.php (zapis godzin pracy: usunięcie starych i dodanie nowych),
+  - admin/services.php (usunięcie usługi razem z przypisaniami do pracowników),
+  - admin/demo_sql.php (transakcja testowa z ROLLBACK).
+
+
+7. POZOSTAŁE ROZWIĄZANIA USPRAWNIAJĄCE DZIAŁANIE
+
+
+Baza: klucze obce (RESTRICT / CASCADE), relacja N:M employee_services, ograniczenia UNIQUE i CHECK, indeksy,
+      tabele pomocnicze: reservation_status_history, admin_logs, login_attempts, password_resets, employee_absences.
+Bezpieczeństwo: password_hash / password_verify, zapytania przygotowane (PDO), ochrona XSS (funkcja e()) i CSRF (token),
+      kontrola ról (require_role) i własności danych, limit prób logowania (5 w 15 minut na e-mail),
+      odnowienie sesji po zalogowaniu.
+Klient: rejestracja z mailem potwierdzającym, reset hasła (jednorazowy token ważny 1 godzinę, w bazie tylko skrót SHA-256),
+      filtry oferty (kategoria, dostępność, data), kalendarz miesięczny z wolnymi dniami, historia i anulowanie rezerwacji,
+      potwierdzenie rezerwacji e-mailem (lokalnie zapisywane w storage/mail.log).
+Pracownik i administrator (interfejs zależny od uprawnień): panel pracownika (wizyty dziś, przyszłe, historia, zmiana statusu),
+      panel administratora (dashboard, kalendarz, kategorie, usługi, pracownicy z godzinami i urlopami, użytkownicy,
+      rezerwacje z filtrami, raporty, log operacji, diagnostyka, Demo SQL).
